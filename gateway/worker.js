@@ -1,19 +1,25 @@
 // FOXY gateway (Cloudflare Worker)
 //
-// Holds the only credentials that can read the private FOXY BOT source
-// repo, and hands the code only to deployments presenting a valid,
-// unexpired license key. Secrets live in Cloudflare, never in this repo:
+// Holds the only credential that can read the private FOXY BOT source
+// repo. Deployments authenticate with the shared download key baked into
+// the public loader (only its SHA-256 hash lives here), or with a
+// per-customer license key if LICENSE_KEYS is set. Secrets live in
+// Cloudflare, never in this repo:
 //   GITHUB_TOKEN  - fine-grained PAT, read-only Contents on the source repo only
-//   LICENSE_KEYS  - JSON map: { "<key>": { "expires": "2027-01-01", "note": "who" } }
+//   LICENSE_KEYS  - optional JSON map: { "<key>": { "expires": "2027-01-01", "note": "who" } }
 //
 // Routes:
 //   GET /health    public, reveals nothing
-//   GET /version   license required, latest source commit SHA
-//   GET /download  license required, zip of the source repo (main)
+//   GET /version   key required, latest source commit SHA
+//   GET /download  key required, zip of the source repo (main)
 
 const OWNER = 'littlefoxy067';
 const REPO = 'f-1';
 const BRANCH = 'main';
+// SHA-256 of the shared download key baked into the loader. The key
+// itself is not stored here; rotating it means updating this hash and
+// shipping a new loader.
+const SHARED_KEY_HASH = 'e3aa38d90e272cbc52db609a18631d89087c3709437b59bb1417333f47163059';
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -34,10 +40,17 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 
-function checkLicense(request, env) {
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function checkAuth(request, env) {
   const header = request.headers.get('authorization') || '';
   const presented = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!presented) return false;
+  if (safeEqual(await sha256Hex(presented), SHARED_KEY_HASH)) return true;
+  // Optional per-customer license keys, if configured.
   let keys;
   try {
     keys = JSON.parse(env.LICENSE_KEYS || '{}');
@@ -72,11 +85,11 @@ export default {
     if (url.pathname !== '/download' && url.pathname !== '/version') {
       return json({ error: 'not found' }, 404);
     }
-    if (!env.GITHUB_TOKEN || !env.LICENSE_KEYS) {
-      return json({ error: 'gateway not configured' }, 503);
+    if (!(await checkAuth(request, env))) {
+      return json({ error: 'invalid download key' }, 403);
     }
-    if (!checkLicense(request, env)) {
-      return json({ error: 'invalid or expired license key' }, 403);
+    if (!env.GITHUB_TOKEN) {
+      return json({ error: 'gateway not configured' }, 503);
     }
 
     if (url.pathname === '/version') {

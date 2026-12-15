@@ -11,5 +11,5 @@ routes = [
 
 # Secrets are NOT set here. Set them in the Cloudflare dashboard
 # (Workers > foxy-gateway > Settings > Variables and Secrets):
-#   GITHUB_TOKEN   fine-grained PAT, read-only Contents on littlefoxy067/f-1 only
-#   LICENSE_KEYS   JSON map of license key -> { expires, note }
+#   GITHUB_TOKEN   fine-grained PAT, read-only Contents on littlefoxy067/f-1 only (required)
+#   LICENSE_KEYS   optional JSON map of license key -> { expires, note }

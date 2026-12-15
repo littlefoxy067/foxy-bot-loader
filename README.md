@@ -1,57 +1,48 @@
-# FOXY BOT — deployment loader
+# 🦊 FOXY BOT
 
-Deploy FOXY BOT on your own host with a license key. This repo contains
-only a small loader: on start it downloads the current FOXY BOT build
-from the FOXY gateway (`https://deploy.litfoxy.space`) using your license
-key, then runs it. Redeploy/restart to pick up the latest version —
-your settings and session data are preserved across updates.
-
-## You need
-
-- A **license key** from FOXY tech
-- A **SESSION_ID** from the FOXY pairing site
-- An account on Heroku, Railway, or Render
-
-## Deploy
-
-### Heroku
+[![Fork](https://img.shields.io/badge/Fork-Repo-blue?style=for-the-badge&logo=github)](https://github.com/littlefoxy067/foxy-bot-loader/fork)
+[![Pair](https://img.shields.io/badge/Pair-Session-green?style=for-the-badge&logo=whatsapp)](https://foxy.pairsite.space)
+[![Download](https://img.shields.io/badge/Download-Zip-orange?style=for-the-badge&logo=github)](https://github.com/littlefoxy067/foxy-bot-loader/archive/refs/heads/main.zip)
 [![Deploy](https://www.herokucdn.com/deploy/button.svg)](https://heroku.com/deploy?template=https://github.com/littlefoxy067/foxy-bot-loader)
 
-Fill in `FOXY_LICENSE_KEY` and `SESSION_ID` when prompted.
+Deploy FOXY BOT on your own host. **No license key** — this repo is a
+small loader: on start it downloads the current FOXY BOT build from the
+FOXY gateway (`https://deploy.litfoxy.space`) and runs it. Restart or
+redeploy to pick up the latest version; your settings and session data
+are preserved across updates.
 
-### Railway
-New Project → Deploy from GitHub repo → `littlefoxy067/foxy-bot-loader`,
-then add variables `FOXY_LICENSE_KEY`, `SESSION_ID`, and optionally
-`OWNER_NUMBER`.
+## Steps
 
-### Render
-New → Blueprint → this repo (`render.yaml` is included), then set
-`FOXY_LICENSE_KEY` and `SESSION_ID` in the dashboard.
+1. **Pair**: get your `SESSION_ID` at https://foxy.pairsite.space
+2. **Deploy** (pick one):
+   - **Heroku**: click the Deploy button above, fill in `SESSION_ID` and `OWNER_NUMBER`
+   - **Railway**: New Project → Deploy from GitHub repo → `littlefoxy067/foxy-bot-loader`, add variables `SESSION_ID`, `OWNER_NUMBER`
+   - **Render**: New → Blueprint → this repo (`render.yaml` included), set `SESSION_ID`, `OWNER_NUMBER`
+   - **Panel/VPS**: download the zip, copy `.env.example` to `.env`, fill it in, `npm install && npm start`
+3. Done — the bot downloads itself and comes online.
 
 ## Environment variables
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `FOXY_LICENSE_KEY` | yes | Your license key |
 | `SESSION_ID` | yes | WhatsApp session from pairing |
-| `OWNER_NUMBER` | no | Owner number with country code |
-| `FOXY_GATEWAY_URL` | no | Override the gateway URL |
+| `OWNER_NUMBER` | yes | Owner number with country code |
+| `BOT_NAME` / `BOT_PREFIX` / `BOT_MODE` / `BOT_TIMEZONE` | no | Bot identity and behaviour |
+| `DATABASE_URL` | no | PostgreSQL; blank = SQLite |
+| `PTERODACTYL_URL` / `PTERODACTYL_KEY` | no | Panel commands |
+| `PAYSTACK_KEY` | no | M-Pesa payments |
+| `FOXY_GATEWAY_URL` / `FOXY_DOWNLOAD_KEY` | no | Override gateway/key (advanced) |
 
-Never commit your license key or session ID to a repo — set them only
-in your host's environment/config vars.
-
-## How licensing works
-
-The loader sends your key to the FOXY gateway, which checks it
-(including expiry) before releasing the bot code. Invalid, expired, or
-revoked keys get nothing. The gateway code is in [`gateway/`](gateway/);
-its credentials live only in Cloudflare secrets, not in this repo.
+Never commit a filled `.env` — set values only in your host's
+environment/config vars.
 
 ## Honest note
 
-The bot code runs on **your** host, so it is present on your deployment
-while running — that is true of every self-hosted bot loader. What this
-setup protects is distribution: the source repo stays private, only
-licensed deployments can fetch the code, and access can be revoked or
-expired per customer. There is no obfuscation in the loader because it
-contains no secrets to hide.
+The download key is baked into this loader (encoded, not plain text),
+which is what makes one-click deploy work. Anyone determined can
+extract it, and the bot code runs on **your** host while deployed —
+that is true of every self-hosted bot loader. What this setup protects
+is distribution: the source repo stays private on GitHub, the gateway
+holds the only GitHub credential, and the shared key can be rotated
+(gateway hash + new loader) if it is abused. Gateway code is in
+[`gateway/`](gateway/).
