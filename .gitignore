@@ -1,0 +1,5 @@
+.env
+node_modules/
+.foxy-main/
+.foxy-data/
+*.log

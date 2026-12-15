@@ -1,0 +1,15 @@
+name = "foxy-gateway"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Custom domain (zone: litfoxy.space). The route is created on deploy;
+# no existing DNS records are changed.
+routes = [
+  { pattern = "deploy.litfoxy.space", custom_domain = true }
+]
+
+# Secrets are NOT set here. Set them in the Cloudflare dashboard
+# (Workers > foxy-gateway > Settings > Variables and Secrets):
+#   GITHUB_TOKEN   fine-grained PAT, read-only Contents on littlefoxy067/f-1 only
+#   LICENSE_KEYS   JSON map of license key -> { expires, note }
