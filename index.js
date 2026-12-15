@@ -1,7 +1,7 @@
 // FOXY BOT loader - downloads the current FOXY BOT build from the FOXY
 // gateway and runs it in-process. No license key needed: just pair, set
 // SESSION_ID (+ OWNER_NUMBER) and deploy.
-import {createHash} from 'node:crypto';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import AdmZip from 'adm-zip';
+import {createHash} from 'node:crypto';import {execFile} from 'node:child_process';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import AdmZip from 'adm-zip';
 const R=path.dirname(fileURLToPath(import.meta.url));
 const NEST=['.foxy','a1','b2','c3','d4','e5','f6','g7','h8','i9','j0','k1','l2','m3','n4','o5','p6','q7','r8','s9','t0','u1','v2','w3','x4','y5','z6','a7','b8','c9','main'];
 const M=path.join(R,...NEST),D=path.join(R,'.foxy-data');
@@ -37,8 +37,63 @@ for(const n of PRESERVE){const s=path.join(D,n);if(fs.existsSync(s)){fs.cpSync(s
 const rootEnv=path.join(R,'.env');
 if(!hadEnv&&fs.existsSync(rootEnv))fs.copyFileSync(rootEnv,path.join(M,'.env'));
 if(!fs.existsSync(path.join(M,'index.js')))fail('Downloaded build has no index.js. Contact FOXY tech.');}
+// --- Missing-dependency install -------------------------------------------
+// Panels run `npm install` against the LOADER's package.json, but the bot
+// resolves node_modules upward from the extracted build to the panel root.
+// Any bot dependency the loader does not declare (e.g. wolfbtns) is therefore
+// missing at boot. Detect those and install ONLY the missing packages, with
+// low-memory flags, into the extracted build. Failure never blocks startup:
+// optional bot features fall back to plain text.
+const NATIVE_PKGS=new Set(['better-sqlite3','canvas','sharp','ffmpeg-static','protobufjs','wolfsocket','node-webpmux','@discordjs/opus','sodium-native','bufferutil','utf-8-validate']);
+function installedVersion(name){
+  // Node resolution from the build dir upward, stopping after the loader root.
+  let dir=M;
+  while(true){
+    const p=path.join(dir,'node_modules',...name.split('/'),'package.json');
+    try{return JSON.parse(fs.readFileSync(p,'utf8')).version||'0.0.0';}catch{}
+    if(dir===R)break;
+    const up=path.dirname(dir);if(up===dir)break;dir=up;
+  }
+  return null;
+}
+function missingDeps(){
+  let pkg;try{pkg=JSON.parse(fs.readFileSync(path.join(M,'package.json'),'utf8'));}catch{return[];}
+  const want={...(pkg.dependencies||{}),...(pkg.optionalDependencies||{})};
+  const out=[];
+  for(const[name,spec]of Object.entries(want)){
+    if(!/^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(name))continue;
+    if(typeof spec!=='string'||/^(file:|link:|workspace:|git\+|github:|https?:)/.test(spec))continue;
+    const have=installedVersion(name);
+    // Present is fine for ranges; an exact pin must match exactly.
+    if(have&&(!/^\d+\.\d+\.\d+/.test(spec)||have===spec))continue;
+    out.push({name,spec});
+  }
+  return out;
+}
+function installMissing(missing){
+  return new Promise(resolve=>{
+    const targets=missing.map(d=>d.name+'@'+d.spec);
+    const args=['install','--no-save','--package-lock=false','--omit=dev','--no-audit','--no-fund','--maxsockets=2','--loglevel=error'];
+    // Skip install scripts unless a native package actually needs them.
+    if(!missing.some(d=>NATIVE_PKGS.has(d.name)))args.push('--ignore-scripts');
+    args.push(...targets);
+    console.log('[foxy-loader] Installing missing bot dependencies: '+targets.join(', '));
+    const env={...process.env,FOXY_LOADER:'1',NODE_OPTIONS:((process.env.NODE_OPTIONS||'')+' --max-old-space-size=256').trim()};
+    const npm=process.platform==='win32'?'npm.cmd':'npm';
+    execFile(npm,args,{cwd:M,env,timeout:5*60*1000,maxBuffer:4*1024*1024},(err,stdout,stderr)=>{
+      if(err){
+        const detail=String(stderr||stdout||err.message||'').trim().split(/\r?\n/).slice(-5).join('\n');
+        console.error('[foxy-loader] Dependency install failed ('+(err.killed?'timed out/killed, likely low memory':err.message)+'). Starting FOXY BOT anyway; optional features may fall back.'+(detail?'\n'+detail:''));
+      }else console.log('[foxy-loader] Missing dependencies installed.');
+      resolve();
+    });
+  });
+}
 console.log('[foxy-loader] Downloading the latest FOXY BOT build...');
 extract(await download());
+process.env.FOXY_LOADER='1';
+const missing=missingDeps();
+if(missing.length)await installMissing(missing);
 console.log('[foxy-loader] Starting FOXY BOT...');
 process.chdir(M);
 const mod=await import(pathToFileURL(path.join(M,'index.js')).href);
