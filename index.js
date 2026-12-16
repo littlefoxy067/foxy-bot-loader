@@ -73,7 +73,7 @@ function missingDeps(){
 function installMissing(missing){
   return new Promise(resolve=>{
     const targets=missing.map(d=>d.name+'@'+d.spec);
-    const args=['install','--no-save','--package-lock=false','--omit=dev','--no-audit','--no-fund','--maxsockets=2','--loglevel=error'];
+    const args=['install','--no-save','--package-lock=false','--omit=dev','--no-audit','--no-fund','--prefer-offline','--progress=false','--maxsockets='+(missing.length>3?'8':'2'),'--loglevel=error'];
     // Skip install scripts unless a native package actually needs them.
     if(!missing.some(d=>NATIVE_PKGS.has(d.name)))args.push('--ignore-scripts');
     args.push(...targets);
